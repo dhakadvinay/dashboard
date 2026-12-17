@@ -1,0 +1,286 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function reqStr(data, key, maxLen) {
+      return key in data && data[key] is string && data[key].size() > 0 && data[key].size() <= maxLen;
+    }
+
+    function optStr(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- Existing DSA Tracker Validators (Unchanged) ---
+    function validProgress(data) {
+      return (!('status' in data) || data.status in ['todo', 'inprogress', 'done', 'backlog', 'skipped'])
+        && (!('actualMin' in data) || (data.actualMin is number && data.actualMin >= 0 && data.actualMin <= 10000))
+        && (!('difficultyFelt' in data) || (data.difficultyFelt is number && data.difficultyFelt >= 0 && data.difficultyFelt <= 5))
+        && (!('confidence' in data) || (data.confidence is number && data.confidence >= 0 && data.confidence <= 5))
+        && (!('needsRevision' in data) || data.needsRevision is bool)
+        && (!('bookmarked' in data) || data.bookmarked is bool)
+        && (!('attempts' in data) || data.attempts is list)
+        && (!('mistakeTags' in data) || data.mistakeTags is list)
+        && (!('customTags' in data) || data.customTags is list)
+        && (!('revisionsDone' in data) || data.revisionsDone is list)
+        && (!('rescheduledTo' in data) || data.rescheduledTo == null || (data.rescheduledTo is number && data.rescheduledTo >= 1 && data.rescheduledTo <= 30));
+    }
+
+    function validSettings(data) {
+      return (!('planStartDate' in data) || data.planStartDate is string)
+        && (!('dailyGoal' in data) || (data.dailyGoal is number && data.dailyGoal >= 1 && data.dailyGoal <= 600))
+        && (!('dailyGoalType' in data) || data.dailyGoalType in ['questions', 'minutes'])
+        && (!('theme' in data) || data.theme in ['dark', 'light'])
+        && (!('reminderTime' in data) || data.reminderTime is string);
+    }
+
+    function validSession(data) {
+      return data.problemId is string
+        && data.start is string
+        && data.end is string
+        && data.minutes is number
+        && data.minutes >= 0
+        && data.minutes <= 1440;
+    }
+
+    function validCustomProblem(data) {
+      return data.id is string
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.day is number
+        && data.day >= 1
+        && data.day <= 30
+        && data.url is string;
+    }
+
+    // --- New Personal Workspace Validators ---
+    function validProfile(data) {
+      return optStr(data, 'name', 100)
+        && optStr(data, 'university', 120)
+        && optStr(data, 'headline', 160)
+        && optStr(data, 'bio', 500)
+        && optStr(data, 'photoUrl', 500)
+        && (!('interests' in data) || (data.interests is list && data.interests.size() <= 20))
+        && (!('links' in data) || data.links is map)
+        && (!('appearance' in data) || data.appearance in ['light', 'dark', 'system'])
+        && (!('weekStartsOn' in data) || data.weekStartsOn in ['monday', 'sunday'])
+        && (!('defaultLanding' in data) || data.defaultLanding in ['/', '/calendar', '/coursework', '/webdev', '/hobbies', '/dsa'])
+        && (!('hideSampleContent' in data) || data.hideSampleContent is bool)
+        && optStr(data, 'brandLetter', 4)
+        && optStr(data, 'brandName', 40)
+        && optStr(data, 'brandTagline', 60)
+        && optStr(data, 'pageHeading', 120)
+        && optStr(data, 'pageSubtitle', 200);
+    }
+
+    function validPriority(data) {
+      return reqStr(data, 'text', 200)
+        && optStr(data, 'area', 60)
+        && optStr(data, 'note', 200)
+        && (!('tag' in data) || data.tag in ['STUDY', 'BUILD', 'LIFE'])
+        && data.done is bool;
+    }
+
+    function validEvent(data) {
+      return reqStr(data, 'title', 200)
+        && data.type in ['class', 'assignment', 'exam', 'project', 'personal']
+        && reqStr(data, 'start', 40)
+        && optStr(data, 'end', 40)
+        && data.allDay is bool
+        && optStr(data, 'courseId', 80)
+        && optStr(data, 'notes', 1000)
+        && (!('source' in data) || data.source == 'manual');
+    }
+
+    function validCourse(data) {
+      return reqStr(data, 'name', 120)
+        && optStr(data, 'code', 40)
+        && optStr(data, 'semester', 50)
+        && optStr(data, 'color', 30)
+        && optStr(data, 'description', 300)
+        && optStr(data, 'notes', 50000);
+    }
+
+    function validAssignment(data) {
+      return reqStr(data, 'title', 200)
+        && optStr(data, 'dueDate', 30)
+        && data.status in ['todo', 'inprogress', 'submitted', 'graded']
+        && optStr(data, 'notes', 1000);
+    }
+
+    function validResource(data) {
+      return reqStr(data, 'title', 200)
+        && reqStr(data, 'url', 500)
+        && data.type in ['lecture', 'pdf', 'repo', 'reference', 'video']
+        && (!('tags' in data) || (data.tags is list && data.tags.size() <= 15))
+        && optStr(data, 'notes', 1000);
+    }
+
+    function validTopic(data) {
+      return reqStr(data, 'title', 200)
+        && data.done is bool;
+    }
+
+    function validGrade(data) {
+      return reqStr(data, 'label', 120)
+        && data.score is number && data.score >= 0 && data.score <= 100000
+        && data.maxScore is number && data.maxScore > 0 && data.maxScore <= 100000
+        && (!('weight' in data) || data.weight == null || (data.weight is number && data.weight >= 0 && data.weight <= 100));
+    }
+
+    function validWebDevProject(data) {
+      return reqStr(data, 'name', 140)
+        && optStr(data, 'description', 500)
+        && data.status in ['idea', 'in_progress', 'exploring', 'live', 'paused']
+        && optStr(data, 'repoUrl', 500)
+        && optStr(data, 'liveUrl', 500)
+        && (!('techStack' in data) || (data.techStack is list && data.techStack.size() <= 20))
+        && optStr(data, 'notes', 30000);
+    }
+
+    function validWebDevFolder(data) {
+      return reqStr(data, 'name', 80);
+    }
+
+    function validWebDevItem(data) {
+      return data.kind in ['note', 'resource', 'task']
+        && reqStr(data, 'title', 200)
+        && optStr(data, 'body', 5000)
+        && optStr(data, 'url', 500)
+        && data.done is bool
+        && optStr(data, 'folderId', 80);
+    }
+
+    function validHobbyCategory(data) {
+      return reqStr(data, 'name', 80)
+        && optStr(data, 'emoji', 16)
+        && optStr(data, 'color', 30)
+        && optStr(data, 'description', 250);
+    }
+
+    function validHobbyItem(data) {
+      return data.kind in ['note', 'link', 'list', 'goal']
+        && reqStr(data, 'title', 200)
+        && optStr(data, 'body', 5000)
+        && optStr(data, 'url', 500)
+        && data.done is bool;
+    }
+
+    // --- Existing DSA Tracker Rules (Unchanged) ---
+    match /users/{uid}/settings/{docId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validSettings(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/progress/{problemId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validProgress(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/sessions/{sessionId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validSession(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/customProblems/{problemId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validCustomProblem(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    // --- New Workspace Rules ---
+    match /users/{uid}/profile/{docId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validProfile(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/priorities/{priorityId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validPriority(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/events/{eventId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validEvent(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/courses/{courseId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validCourse(request.resource.data);
+      allow delete: if isOwner(uid);
+
+      match /assignments/{assignmentId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validAssignment(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /resources/{resourceId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validResource(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /topics/{topicId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validTopic(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /grades/{gradeId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validGrade(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    match /users/{uid}/webdev/main/projects/{projectId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validWebDevProject(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/webdev/main/folders/{folderId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validWebDevFolder(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/webdev/main/items/{itemId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validWebDevItem(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    match /users/{uid}/hobbies/{categoryId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validHobbyCategory(request.resource.data);
+      allow delete: if isOwner(uid);
+
+      match /items/{itemId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validHobbyItem(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
