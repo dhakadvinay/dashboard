@@ -1,5 +1,5 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -30,11 +30,13 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useCourseworkStore } from '../../store/useCourseworkStore';
 import { useEventsStore } from '../../store/useEventsStore';
 import { useGoogleCalendarStore } from '../../store/useGoogleCalendarStore';
+import { usePlansStore } from '../../features/plans/store/usePlansStore';
+import { getPlanTaskEffectiveDay } from '../../features/plans/lib/planUtils';
 import { useAppStore } from '../../features/dsa/store/useAppStore';
 import { isGoogleCalendarConfigured } from '../../lib/googleCalendar';
 import { parseIcsText } from '../../lib/icsParser';
 import { sanitizeHttpUrl } from '../../lib/urlUtils';
-import { addDays, formatShortDate, parseDateKey, toDateKey } from '../../features/dsa/lib/date';
+import { addDays, formatShortDate, getDayDate, parseDateKey, toDateKey } from '../../features/dsa/lib/date';
 import { SAMPLE_UPCOMING_ITEMS } from '../../data/sampleWorkspace';
 import { EventType, ExternalCalendarEvent, WorkspaceEvent } from '../../types/workspace';
 
@@ -48,7 +50,7 @@ interface UnifiedCalItem {
   badgeLabel: string;
   tone: TagTone;
   pillClass: string;
-  sourceKind: 'manual' | 'coursework' | 'google' | 'ical';
+  sourceKind: 'manual' | 'coursework' | 'google' | 'ical' | 'plan';
   areaMeta: string;
   manualEvent?: WorkspaceEvent;
   courseworkMeta?: {
@@ -58,6 +60,10 @@ interface UnifiedCalItem {
     notes: string;
   };
   externalEvent?: ExternalCalendarEvent;
+  planMeta?: {
+    planId: string;
+    day: number;
+  };
 }
 
 const MANUAL_PILL_STYLE: Record<EventType, { cls: string; tone: TagTone; label: string }> = {
@@ -89,6 +95,7 @@ const MANUAL_PILL_STYLE: Record<EventType, { cls: string; tone: TagTone; label: 
 };
 
 export function CalendarPage() {
+  const navigate = useNavigate();
   const preferences = useWorkspaceStore((s) => s.preferences);
   const courses = useCourseworkStore((s) => s.courses);
   const courseDetails = useCourseworkStore((s) => s.courseDetails);
@@ -96,6 +103,8 @@ export function CalendarPage() {
   const icalEvents = useEventsStore((s) => s.icalEvents);
   const setIcalEvents = useEventsStore((s) => s.setIcalEvents);
   const clearIcalEvents = useEventsStore((s) => s.clearIcalEvents);
+  const plans = usePlansStore((s) => s.plans);
+  const planBundles = usePlansStore((s) => s.planBundles);
   const addToast = useAppStore((s) => s.addToast);
 
   const gcalStatus = useGoogleCalendarStore((s) => s.status);
@@ -254,8 +263,65 @@ export function CalendarPage() {
       });
     }
 
+    for (const plan of plans) {
+      if (plan.status !== 'active' || !plan.startDate) continue;
+      const bundle = planBundles[plan.id];
+      if (!bundle) continue;
+
+      for (const task of bundle.tasks) {
+        if (task.status === 'skipped') continue;
+        const effDay = getPlanTaskEffectiveDay(task);
+        const dateKey = getDayDate(plan.startDate, effDay);
+        list.push({
+          id: `plan-task-${plan.id}-${task.id}`,
+          title: task.title,
+          dateKey,
+          timeLabel: task.estMinutes ? `${task.estMinutes}m` : 'Plan task',
+          badgeLabel: 'Plan',
+          tone: 'lavender',
+          pillClass: 'bg-[var(--tag-lavender-bg)] text-[var(--tag-lavender-text)]',
+          sourceKind: 'plan',
+          areaMeta: `${plan.title} · Day ${effDay}`,
+          planMeta: { planId: plan.id, day: effDay },
+        });
+      }
+
+      for (const d of bundle.days) {
+        if (!d.checkpoint) continue;
+        const dateKey = getDayDate(plan.startDate, d.day);
+        list.push({
+          id: `plan-cp-${plan.id}-${d.id}`,
+          title: `Checkpoint: ${d.checkpoint}`,
+          dateKey,
+          timeLabel: 'Checkpoint',
+          badgeLabel: 'Checkpoint',
+          tone: 'peach',
+          pillClass: 'bg-[var(--tag-peach-bg)] text-[var(--tag-peach-text)]',
+          sourceKind: 'plan',
+          areaMeta: `${plan.title} · Day ${d.day} self-test`,
+          planMeta: { planId: plan.id, day: d.day },
+        });
+      }
+
+      if (plan.totalDays >= 1) {
+        const endDate = getDayDate(plan.startDate, plan.totalDays);
+        list.push({
+          id: `plan-end-${plan.id}`,
+          title: `${plan.title} — Target finish`,
+          dateKey: endDate,
+          timeLabel: 'Milestone',
+          badgeLabel: 'Milestone',
+          tone: 'green',
+          pillClass: 'bg-[var(--tag-green-bg)] text-[var(--tag-green-text)]',
+          sourceKind: 'plan',
+          areaMeta: `${plan.title} · Day ${plan.totalDays}`,
+          planMeta: { planId: plan.id, day: plan.totalDays },
+        });
+      }
+    }
+
     return list.sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.timeLabel.localeCompare(b.timeLabel));
-  }, [manualEvents, courses, courseDetails, googleEvents, icalEvents]);
+  }, [manualEvents, courses, courseDetails, googleEvents, icalEvents, plans, planBundles]);
 
   const itemsByDate = useMemo(() => {
     const map: Record<string, UnifiedCalItem[]> = {};
@@ -348,6 +414,10 @@ export function CalendarPage() {
     if (item.sourceKind === 'manual' && item.manualEvent) {
       setEditingEvent(item.manualEvent);
       setEventModalOpen(true);
+      return;
+    }
+    if (item.sourceKind === 'plan' && item.planMeta) {
+      navigate(`/plans/${item.planMeta.planId}?day=${item.planMeta.day}`);
       return;
     }
     setInspectingItem(item);

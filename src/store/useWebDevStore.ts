@@ -9,6 +9,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { deleteWebDevFolderFromFirestore } from '../lib/cascadeDelete';
 import { useAppStore } from '../features/dsa/store/useAppStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { WebDevFolder, WebDevItem, WebDevItemKind, WebDevProject, WebDevProjectStatus } from '../types/workspace';
@@ -275,6 +276,12 @@ export const useWebDevStore = create<WebDevState>((set, get) => {
 
     deleteFolder: async (folderId) => {
       const folderItems = get().items.filter((i) => i.folderId === folderId);
+      for (const it of folderItems) {
+        if (itemBodyDebounce[it.id]) {
+          clearTimeout(itemBodyDebounce[it.id]);
+          delete itemBodyDebounce[it.id];
+        }
+      }
       set((s) => ({
         folders: s.folders.filter((f) => f.id !== folderId),
         items: s.items.filter((i) => i.folderId !== folderId),
@@ -284,12 +291,12 @@ export const useWebDevStore = create<WebDevState>((set, get) => {
       const uid = useAppStore.getState().user?.uid;
       if (uid && db) {
         try {
-          const batch = writeBatch(db);
-          batch.delete(doc(db, 'users', uid, 'webdev', 'main', 'folders', folderId));
-          for (const it of folderItems) {
-            batch.delete(doc(db, 'users', uid, 'webdev', 'main', 'items', it.id));
-          }
-          await batch.commit();
+          await deleteWebDevFolderFromFirestore(
+            db,
+            uid,
+            folderId,
+            folderItems.map((i) => i.id)
+          );
         } catch (err) {
           handleWebDevFirestoreError(err);
         }

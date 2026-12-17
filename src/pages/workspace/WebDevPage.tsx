@@ -34,6 +34,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWebDevStore } from '../../store/useWebDevStore';
 import { useAppStore } from '../../features/dsa/store/useAppStore';
 import { isValidOptionalHttpUrl, sanitizeHttpUrl } from '../../lib/urlUtils';
+import { formatWebDevFolderDeleteDescription } from '../../lib/cascadeDelete';
 import { SAMPLE_WEBDEV_PROJECTS } from '../../data/sampleWorkspace';
 import {
   WebDevFolder,
@@ -95,6 +96,7 @@ export function WebDevPage() {
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renamingFolderText, setRenamingFolderText] = useState('');
   const [deletingFolder, setDeletingFolder] = useState<WebDevFolder | null>(null);
+  const [deletingFolderBusy, setDeletingFolderBusy] = useState(false);
 
   // Folder item form
   const [fItemKind, setFItemKind] = useState<WebDevItemKind>('note');
@@ -1126,15 +1128,23 @@ export function WebDevPage() {
       <ConfirmModal
         open={Boolean(deletingFolder)}
         title={`Delete folder "${deletingFolder?.name}"?`}
-        description="All notes, links, and tasks inside this folder will also be removed."
+        description={formatWebDevFolderDeleteDescription(
+          deletingFolder ? items.filter((it) => it.folderId === deletingFolder.id).length : 0
+        )}
         confirmLabel="Delete folder"
         danger
+        loading={deletingFolderBusy}
         onConfirm={() => {
-          if (deletingFolder) {
-            void deleteFolder(deletingFolder.id);
-            setDeletingFolder(null);
-            addToast('Folder deleted', 'info');
-          }
+          if (!deletingFolder) return;
+          const target = deletingFolder;
+          setDeletingFolderBusy(true);
+          void deleteFolder(target.id)
+            .then(() => {
+              if (activeFolder?.id === target.id) setActiveFolder(null);
+              setDeletingFolder(null);
+              addToast('Folder deleted', 'info');
+            })
+            .finally(() => setDeletingFolderBusy(false));
         }}
         onCancel={() => setDeletingFolder(null)}
       />

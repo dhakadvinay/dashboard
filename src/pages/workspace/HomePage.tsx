@@ -32,6 +32,8 @@ import { useCourseworkStore } from '../../store/useCourseworkStore';
 import { useEventsStore } from '../../store/useEventsStore';
 import { useWebDevStore } from '../../store/useWebDevStore';
 import { useHobbiesStore } from '../../store/useHobbiesStore';
+import { usePlansStore } from '../../features/plans/store/usePlansStore';
+import { getPlanTaskEffectiveDay } from '../../features/plans/lib/planUtils';
 import { useAppStore } from '../../features/dsa/store/useAppStore';
 import { useAllProblems } from '../../features/dsa/hooks/useAllProblems';
 import { addDays, getTodayPlanDay, parseDateKey, toDateKey } from '../../features/dsa/lib/date';
@@ -78,6 +80,8 @@ export function HomePage() {
   const webdevFolders = useWebDevStore((s) => s.folders);
   const webdevItems = useWebDevStore((s) => s.items);
   const hobbyCategories = useHobbiesStore((s) => s.categories);
+  const plans = usePlansStore((s) => s.plans);
+  const planBundles = usePlansStore((s) => s.planBundles);
 
   const [introOpen, setIntroOpen] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -134,6 +138,60 @@ export function HomePage() {
       items,
     };
   }, [allProblems, dsaProgress, dsaSettings.planStartDate]);
+
+  const plansFocus = useMemo(() => {
+    const today = toDateKey();
+    const items: Array<{
+      id: string;
+      planId: string;
+      day: number;
+      title: string;
+      planTitle: string;
+      meta: string;
+    }> = [];
+
+    for (const plan of plans) {
+      if (plan.status !== 'active') continue;
+      const bundle = planBundles[plan.id];
+      if (!bundle) continue;
+      const todayPlanDay = plan.startDate ? getTodayPlanDay(plan.startDate, today) : -1;
+
+      for (const task of bundle.tasks) {
+        if (items.length >= 6) break;
+        const effDay = getPlanTaskEffectiveDay(task);
+        const isRevDue = Boolean(
+          task.status === 'done' && task.nextRevisionDate && task.nextRevisionDate <= today
+        );
+        if (isRevDue) {
+          items.push({
+            id: `${plan.id}-${task.id}-rev`,
+            planId: plan.id,
+            day: effDay,
+            title: task.title,
+            planTitle: plan.title,
+            meta: `Due revision · Day ${effDay}${task.topic ? ` · ${task.topic}` : ''}`,
+          });
+          continue;
+        }
+        if (
+          task.status !== 'done' &&
+          task.status !== 'skipped' &&
+          plan.startDate &&
+          effDay === todayPlanDay
+        ) {
+          items.push({
+            id: `${plan.id}-${task.id}`,
+            planId: plan.id,
+            day: effDay,
+            title: task.title,
+            planTitle: plan.title,
+            meta: `Due today · Day ${effDay}${task.topic ? ` · ${task.topic}` : ''}`,
+          });
+        }
+      }
+    }
+    return items;
+  }, [plans, planBundles]);
 
   const continueProblem = useMemo(() => {
     const targetId = activeTimer?.problemId || focusedProblemId;
@@ -222,6 +280,17 @@ export function HomePage() {
       }
     }
 
+    for (const plan of plans) {
+      if (plan.status !== 'active' || !plan.startDate) continue;
+      const bundle = planBundles[plan.id];
+      if (!bundle) continue;
+      for (const t of bundle.tasks) {
+        if (t.status === 'skipped') continue;
+        const dk = addDays(plan.startDate, getPlanTaskEffectiveDay(t) - 1);
+        eventDateKeys.add(dk);
+      }
+    }
+
     upcoming.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     return {
       courseCount: courses.length,
@@ -229,7 +298,7 @@ export function HomePage() {
       upcoming: upcoming.slice(0, 4),
       eventDateKeys,
     };
-  }, [courses, courseDetails, manualEvents, icalEvents]);
+  }, [courses, courseDetails, manualEvents, icalEvents, plans, planBundles]);
 
   const hasRealUserData =
     priorities.length > 0 ||
@@ -240,6 +309,7 @@ export function HomePage() {
     webdevFolders.length > 0 ||
     webdevItems.length > 0 ||
     hobbyCategories.length > 0 ||
+    plans.length > 0 ||
     dsaFocus.doneCount > 0 ||
     dsaFocus.dueRevisions > 0 ||
     Boolean(profile.name.trim()) ||
@@ -555,6 +625,26 @@ export function HomePage() {
             )}
 
             <div className="divide-y divide-[var(--border-subtle)]/60">
+              {/* Active Plans due today & due revisions */}
+              {plansFocus.map((item) => (
+                <Link
+                  key={`plan-${item.id}`}
+                  to={`/plans/${item.planId}?day=${item.day}`}
+                  className="flex items-center justify-between gap-3 py-2.5 px-3 rounded-xl hover:bg-[var(--bg-subtle)]/70 transition"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-[var(--text-primary)] truncate">
+                      {item.title}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] truncate">{item.meta}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Tag tone="lavender">{item.planTitle}</Tag>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                  </div>
+                </Link>
+              ))}
+
               {/* Live DSA items pulled from existing tracker */}
               {dsaFocus.items.map((item) => (
                 <div
@@ -643,7 +733,10 @@ export function HomePage() {
               )}
 
               {/* Sample tasks only when no real tasks & sample mode enabled */}
-              {priorities.length === 0 && dsaFocus.items.length === 0 && showSamples && (
+              {priorities.length === 0 &&
+                dsaFocus.items.length === 0 &&
+                plansFocus.length === 0 &&
+                showSamples && (
                 <div className="space-y-1 pt-1">
                   <div className="px-3 pb-1 flex items-center justify-between">
                     <Tag tone="demo">SAMPLE TASKS</Tag>
@@ -666,7 +759,10 @@ export function HomePage() {
               )}
 
               {/* True empty state if sample mode is hidden and no items */}
-              {priorities.length === 0 && dsaFocus.items.length === 0 && !showSamples && (
+              {priorities.length === 0 &&
+                dsaFocus.items.length === 0 &&
+                plansFocus.length === 0 &&
+                !showSamples && (
                 <div className="pt-2">
                   <EmptyState
                     icon={<Sparkles className="w-4 h-4" />}

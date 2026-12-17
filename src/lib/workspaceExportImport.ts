@@ -21,6 +21,8 @@ import {
   WorkspaceExportV2,
   WorkspacePreferences,
 } from '../types/workspace';
+import type { PlanBundle, PlanDoc } from '../features/plans/types';
+import { exportPlanNotesAsMarkdown } from '../features/plans/lib/planUtils';
 
 export function buildUnifiedExport(params: {
   dsa: {
@@ -45,6 +47,8 @@ export function buildUnifiedExport(params: {
       categories: HobbyCategory[];
       itemsByCategory: Record<string, HobbyItem[]>;
     };
+    plans?: PlanDoc[];
+    planBundles?: Record<string, PlanBundle>;
   };
 }): WorkspaceExportV2 {
   return {
@@ -75,6 +79,8 @@ export interface ValidatedUnifiedImport {
       categories: HobbyCategory[];
       itemsByCategory: Record<string, HobbyItem[]>;
     };
+    plans?: PlanDoc[];
+    planBundles?: Record<string, PlanBundle>;
   };
 }
 
@@ -196,6 +202,23 @@ export function validateUnifiedImport(raw: unknown): ValidatedUnifiedImport {
       }
     : undefined;
 
+  const plans = Array.isArray(ws.plans)
+    ? (ws.plans as PlanDoc[]).filter(
+        (p) =>
+          Boolean(
+            p &&
+              typeof p === 'object' &&
+              typeof p.id === 'string' &&
+              typeof p.title === 'string'
+          )
+      )
+    : undefined;
+
+  const planBundles =
+    ws.planBundles && typeof ws.planBundles === 'object'
+      ? (ws.planBundles as Record<string, PlanBundle>)
+      : undefined;
+
   return {
     valid: true,
     dsaBundle,
@@ -208,6 +231,8 @@ export function validateUnifiedImport(raw: unknown): ValidatedUnifiedImport {
       events,
       webdev,
       hobbies,
+      plans,
+      planBundles,
     },
   };
 }
@@ -217,6 +242,8 @@ export function exportAllNotesAsMarkdown(params: {
   priorities: PriorityItem[];
   courses?: Course[];
   webdevProjects?: WebDevProject[];
+  plans?: PlanDoc[];
+  planBundles?: Record<string, PlanBundle>;
   problems: Problem[];
   progress: Record<string, ProblemProgress>;
 }): string {
@@ -263,6 +290,14 @@ export function exportAllNotesAsMarkdown(params: {
       if (p.description) lines.push(p.description);
       if (p.notes.trim()) lines.push('', p.notes.trim());
       lines.push('');
+    }
+  }
+
+  if (params.plans && params.plans.length > 0) {
+    lines.push('', '## Plans');
+    for (const pl of params.plans) {
+      const b = params.planBundles?.[pl.id];
+      lines.push('', exportPlanNotesAsMarkdown(pl, b?.days ?? [], b?.tasks ?? []));
     }
   }
 

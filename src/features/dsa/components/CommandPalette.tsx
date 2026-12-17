@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FileText,
   FolderGit2,
+  ListChecks,
   Search,
   X,
 } from 'lucide-react';
@@ -19,6 +20,8 @@ import { useCourseworkStore } from '../../../store/useCourseworkStore';
 import { useWebDevStore } from '../../../store/useWebDevStore';
 import { useEventsStore } from '../../../store/useEventsStore';
 import { useHobbiesStore } from '../../../store/useHobbiesStore';
+import { usePlansStore } from '../../plans/store/usePlansStore';
+import { getPlanTaskEffectiveDay } from '../../plans/lib/planUtils';
 import { sanitizeHttpUrl } from '../../../lib/urlUtils';
 
 const QUICK_ROUTES = [
@@ -26,6 +29,8 @@ const QUICK_ROUTES = [
   { label: 'Calendar', path: '/calendar', hint: 'Events, deadlines & schedule' },
   { label: 'Coursework & CG', path: '/coursework', hint: 'Courses, assignments, notes & grades' },
   { label: 'Web Development', path: '/webdev', hint: 'Projects & learning library' },
+  { label: 'Plans', path: '/plans', hint: 'AI-imported & custom study plans' },
+  { label: 'Import Plan with AI', path: '/plans/import', hint: 'Copy prompt & paste plan JSON' },
   { label: 'Hobbies & Life', path: '/hobbies', hint: 'Interests, notes & gentle goals' },
   { label: 'Workspace Settings', path: '/settings', hint: 'Profile, appearance & backups' },
   { label: 'DSA Overview', path: '/dsa', hint: 'Striver 180 progress, streaks & heatmap' },
@@ -46,7 +51,8 @@ type PaletteEntry =
   | { kind: 'course'; id: string; label: string; hint: string; path: string }
   | { kind: 'project'; id: string; label: string; hint: string; path: string }
   | { kind: 'event'; id: string; label: string; hint: string; path: string }
-  | { kind: 'hobby'; id: string; label: string; hint: string; path: string };
+  | { kind: 'hobby'; id: string; label: string; hint: string; path: string }
+  | { kind: 'plan'; id: string; label: string; hint: string; path: string };
 
 export function CommandPalette() {
   const open = useAppStore((s) => s.commandPaletteOpen);
@@ -59,6 +65,8 @@ export function CommandPalette() {
   const projects = useWebDevStore((s) => s.projects);
   const events = useEventsStore((s) => s.events);
   const hobbies = useHobbiesStore((s) => s.categories);
+  const plans = usePlansStore((s) => s.plans);
+  const planBundles = usePlansStore((s) => s.planBundles);
 
   const navigate = useNavigate();
 
@@ -137,9 +145,42 @@ export function CommandPalette() {
           });
         }
       }
+      for (const pl of plans) {
+        if (
+          pl.title.toLowerCase().includes(q) ||
+          (pl.description || '').toLowerCase().includes(q) ||
+          pl.tags.some((t) => t.toLowerCase().includes(q))
+        ) {
+          workspaceMatches.push({
+            kind: 'plan',
+            id: `plan-${pl.id}`,
+            label: pl.title,
+            hint: `Plan · ${pl.doneTasks}/${pl.totalTasks} tasks`,
+            path: `/plans/${pl.id}`,
+          });
+        }
+        const bundle = planBundles[pl.id];
+        if (bundle) {
+          for (const task of bundle.tasks) {
+            if (
+              task.title.toLowerCase().includes(q) ||
+              (task.topic || '').toLowerCase().includes(q)
+            ) {
+              const effDay = getPlanTaskEffectiveDay(task);
+              workspaceMatches.push({
+                kind: 'plan',
+                id: `task-${pl.id}-${task.id}`,
+                label: task.title,
+                hint: `${pl.title} · Day ${effDay}${task.topic ? ` · ${task.topic}` : ''}`,
+                path: `/plans/${pl.id}?day=${effDay}`,
+              });
+            }
+          }
+        }
+      }
     }
 
-    const matchedWorkspace = workspaceMatches.slice(0, 6);
+    const matchedWorkspace = workspaceMatches.slice(0, 8);
 
     const matchedProblems = allProblems
       .filter((p) => {
@@ -157,7 +198,7 @@ export function CommandPalette() {
       .slice(0, 10);
 
     return { matchedRoutes, matchedWorkspace, matchedProblems };
-  }, [query, allProblems, progress, courses, projects, events, hobbies]);
+  }, [query, allProblems, progress, courses, projects, events, hobbies, plans, planBundles]);
 
   const navEntries = [...results.matchedRoutes, ...results.matchedWorkspace];
   const totalItems = navEntries.length + results.matchedProblems.length;
@@ -183,6 +224,7 @@ export function CommandPalette() {
     if (entry.kind === 'project') return <FolderGit2 className="w-4 h-4 shrink-0 opacity-75" />;
     if (entry.kind === 'event') return <Calendar className="w-4 h-4 shrink-0 opacity-75" />;
     if (entry.kind === 'hobby') return <Compass className="w-4 h-4 shrink-0 opacity-75" />;
+    if (entry.kind === 'plan') return <ListChecks className="w-4 h-4 shrink-0 opacity-75" />;
     return <ArrowRight className="w-4 h-4 shrink-0 opacity-70" />;
   };
 

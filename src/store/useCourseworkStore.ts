@@ -9,6 +9,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { deleteCourseFromFirestore } from '../lib/cascadeDelete';
 import { useAppStore } from '../features/dsa/store/useAppStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import {
@@ -358,12 +359,26 @@ export const useCourseworkStore = create<CourseworkState>((set, get) => {
     },
 
     deleteCourse: async (courseId) => {
+      if (courseNotesDebounce[courseId]) {
+        clearTimeout(courseNotesDebounce[courseId]);
+        delete courseNotesDebounce[courseId];
+      }
+      for (const key of Object.keys(assignmentNotesDebounce)) {
+        if (key.startsWith(`${courseId}:`)) {
+          clearTimeout(assignmentNotesDebounce[key]);
+          delete assignmentNotesDebounce[key];
+        }
+      }
+
       set((s) => {
         const nextDetails = { ...s.courseDetails };
         delete nextDetails[courseId];
+        const nextFetched = { ...s.fetchedCourseIds };
+        delete nextFetched[courseId];
         return {
           courses: s.courses.filter((c) => c.id !== courseId),
           courseDetails: nextDetails,
+          fetchedCourseIds: nextFetched,
           lastOpenedCourseId: s.lastOpenedCourseId === courseId ? null : s.lastOpenedCourseId,
         };
       });
@@ -372,24 +387,7 @@ export const useCourseworkStore = create<CourseworkState>((set, get) => {
       const uid = useAppStore.getState().user?.uid;
       if (uid && db) {
         try {
-          const [aSnap, rSnap, tSnap, gSnap] = await Promise.all([
-            getDocs(collection(db, 'users', uid, 'courses', courseId, 'assignments')),
-            getDocs(collection(db, 'users', uid, 'courses', courseId, 'resources')),
-            getDocs(collection(db, 'users', uid, 'courses', courseId, 'topics')),
-            getDocs(collection(db, 'users', uid, 'courses', courseId, 'grades')),
-          ]);
-          const refs = [
-            ...aSnap.docs.map((d) => d.ref),
-            ...rSnap.docs.map((d) => d.ref),
-            ...tSnap.docs.map((d) => d.ref),
-            ...gSnap.docs.map((d) => d.ref),
-            doc(db, 'users', uid, 'courses', courseId),
-          ];
-          for (let i = 0; i < refs.length; i += 450) {
-            const batch = writeBatch(db);
-            for (const ref of refs.slice(i, i + 450)) batch.delete(ref);
-            await batch.commit();
-          }
+          await deleteCourseFromFirestore(db, uid, courseId);
         } catch (err) {
           handleCoursesFirestoreError(err);
         }

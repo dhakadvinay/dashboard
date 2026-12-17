@@ -31,6 +31,7 @@ import { useCourseworkStore } from '../../store/useCourseworkStore';
 import { useAppStore } from '../../features/dsa/store/useAppStore';
 import { toDateKey, formatShortDate } from '../../features/dsa/lib/date';
 import { sanitizeHttpUrl } from '../../lib/urlUtils';
+import { formatCourseDeleteDescription } from '../../lib/cascadeDelete';
 import { SAMPLE_COURSES } from '../../data/sampleWorkspace';
 import { Course } from '../../types/workspace';
 
@@ -573,7 +574,9 @@ export function CourseworkPage() {
       <ConfirmModal
         open={Boolean(deletingCourse)}
         title={`Delete "${deletingCourse?.name}"?`}
-        description="This permanently deletes the course and all of its assignments, markdown notes, resources, revision topics, and grade entries."
+        description={formatCourseDeleteDescription(
+          deletingCourse ? courseDetails[deletingCourse.id] : undefined
+        )}
         confirmLabel="Delete course"
         danger
         loading={deletingBusy}

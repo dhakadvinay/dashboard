@@ -15,6 +15,7 @@ import { CommandPalette } from './features/dsa/components/CommandPalette';
 import { AddProblemModal } from './features/dsa/components/AddProblemModal';
 import { useFirestoreSync } from './features/dsa/hooks/useFirestoreSync';
 import { useWorkspaceSync } from './hooks/useWorkspaceSync';
+import { usePlansSync } from './hooks/usePlansSync';
 import { useKeyboardShortcuts } from './features/dsa/hooks/useKeyboardShortcuts';
 import { useAppStore } from './features/dsa/store/useAppStore';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
@@ -48,6 +49,21 @@ const WebDevPage = lazy(() =>
 const HobbiesPage = lazy(() =>
   import('./pages/workspace/HobbiesPage').then((m) => ({
     default: m.HobbiesPage,
+  }))
+);
+const PlansListPage = lazy(() =>
+  import('./features/plans/pages/PlansListPage').then((m) => ({
+    default: m.PlansListPage,
+  }))
+);
+const PlanImportPage = lazy(() =>
+  import('./features/plans/pages/PlanImportPage').then((m) => ({
+    default: m.PlanImportPage,
+  }))
+);
+const PlanTrackerPage = lazy(() =>
+  import('./features/plans/pages/PlanTrackerPage').then((m) => ({
+    default: m.PlanTrackerPage,
   }))
 );
 const WorkspaceSettingsPage = lazy(() =>
@@ -136,6 +152,9 @@ const router = createBrowserRouter([
           { path: 'coursework', element: <CourseworkPage /> },
           { path: 'coursework/:courseId', element: <CourseWorkspacePage /> },
           { path: 'webdev', element: <WebDevPage /> },
+          { path: 'plans', element: <PlansListPage /> },
+          { path: 'plans/import', element: <PlanImportPage /> },
+          { path: 'plans/:planId', element: <PlanTrackerPage /> },
           { path: 'hobbies', element: <HobbiesPage /> },
           { path: 'settings', element: <WorkspaceSettingsPage /> },
           {
@@ -207,6 +226,7 @@ function AppShell() {
   useWorkspaceTheme();
   useFirestoreSync();
   useWorkspaceSync();
+  usePlansSync();
   useKeyboardShortcuts();
 
   const authReady = useAppStore((s) => s.authReady);

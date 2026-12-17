@@ -174,6 +174,57 @@ service cloud.firestore {
         && data.done is bool;
     }
 
+    // --- New Plans Tracker Validators ---
+    function validPlan(data) {
+      return reqStr(data, 'title', 120)
+        && optStr(data, 'description', 1000)
+        && data.category in ['course', 'interview-prep', 'skill', 'project', 'exam', 'other']
+        && optStr(data, 'startDate', 10)
+        && (!('tags' in data) || (data.tags is list && data.tags.size() <= 10))
+        && data.totalTasks is number && data.totalTasks >= 0 && data.totalTasks <= 2000
+        && data.doneTasks is number && data.doneTasks >= 0 && data.doneTasks <= 2000
+        && data.totalDays is number && data.totalDays >= 0 && data.totalDays <= 90
+        && data.status in ['active', 'completed', 'archived', 'importing']
+        && data.schemaVersion == 1
+        && optStr(data, 'promptVersion', 30)
+        && (!('dailyMinutesGoal' in data) || data.dailyMinutesGoal == null || (data.dailyMinutesGoal is number && data.dailyMinutesGoal >= 1 && data.dailyMinutesGoal <= 1440));
+    }
+
+    function validPlanDay(data) {
+      return data.day is number && data.day >= 1 && data.day <= 90
+        && reqStr(data, 'title', 120)
+        && optStr(data, 'goal', 300)
+        && (!('estMinutes' in data) || data.estMinutes == null || (data.estMinutes is number && data.estMinutes >= 1 && data.estMinutes <= 1440))
+        && optStr(data, 'checkpoint', 300)
+        && (!('checkpointStatus' in data) || data.checkpointStatus == null || data.checkpointStatus in ['got_it', 'need_review'])
+        && optStr(data, 'rescheduledDate', 10);
+    }
+
+    function validPlanTask(data) {
+      return data.day is number && data.day >= 1 && data.day <= 90
+        && data.order is number && data.order >= 0 && data.order <= 2000
+        && reqStr(data, 'title', 200)
+        && data.type in ['learn', 'practice', 'revise', 'watch', 'read', 'test', 'project', 'other']
+        && optStr(data, 'topic', 80)
+        && (!('estMinutes' in data) || data.estMinutes == null || (data.estMinutes is number && data.estMinutes >= 1 && data.estMinutes <= 600))
+        && (!('difficulty' in data) || data.difficulty == null || data.difficulty in ['easy', 'medium', 'hard'])
+        && optStr(data, 'source', 120)
+        && (!('resources' in data) || (data.resources is list && data.resources.size() <= 10))
+        && optStr(data, 'planNotes', 1000)
+        && data.status in ['todo', 'inprogress', 'done', 'backlog', 'skipped']
+        && optStr(data, 'doneDate', 10)
+        && data.actualMin is number && data.actualMin >= 0 && data.actualMin <= 10000
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 5
+        && data.needsRevision is bool
+        && optStr(data, 'learnings', 10000)
+        && optStr(data, 'mistakes', 10000)
+        && optStr(data, 'approach', 10000)
+        && (!('userLinks' in data) || (data.userLinks is list && data.userLinks.size() <= 20))
+        && (!('revisionsDone' in data) || (data.revisionsDone is list && data.revisionsDone.size() <= 100))
+        && optStr(data, 'nextRevisionDate', 10)
+        && (!('rescheduledTo' in data) || data.rescheduledTo == null || (data.rescheduledTo is number && data.rescheduledTo >= 1 && data.rescheduledTo <= 90));
+    }
+
     // --- Existing DSA Tracker Rules (Unchanged) ---
     match /users/{uid}/settings/{docId} {
       allow read: if isOwner(uid);
@@ -274,6 +325,25 @@ service cloud.firestore {
       match /items/{itemId} {
         allow read: if isOwner(uid);
         allow create, update: if isOwner(uid) && validHobbyItem(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // --- New Plans Tracker Rules ---
+    match /users/{uid}/plans/{planId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validPlan(request.resource.data);
+      allow delete: if isOwner(uid);
+
+      match /days/{dayId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validPlanDay(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      match /tasks/{taskId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validPlanTask(request.resource.data);
         allow delete: if isOwner(uid);
       }
     }

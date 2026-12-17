@@ -9,6 +9,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { deleteHobbyCategoryFromFirestore } from '../lib/cascadeDelete';
 import { useAppStore } from '../features/dsa/store/useAppStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { HobbyCategory, HobbyItem, HobbyItemKind } from '../types/workspace';
@@ -225,9 +226,12 @@ export const useHobbiesStore = create<HobbiesState>((set, get) => {
       set((s) => {
         const nextMap = { ...s.itemsByCategory };
         delete nextMap[categoryId];
+        const nextFetched = { ...s.fetchedCategoryIds };
+        delete nextFetched[categoryId];
         return {
           categories: s.categories.filter((c) => c.id !== categoryId),
           itemsByCategory: nextMap,
+          fetchedCategoryIds: nextFetched,
         };
       });
       persistLocal();
@@ -235,11 +239,7 @@ export const useHobbiesStore = create<HobbiesState>((set, get) => {
       const uid = useAppStore.getState().user?.uid;
       if (uid && db) {
         try {
-          const snap = await getDocs(collection(db, 'users', uid, 'hobbies', categoryId, 'items'));
-          const batch = writeBatch(db);
-          for (const d of snap.docs) batch.delete(d.ref);
-          batch.delete(doc(db, 'users', uid, 'hobbies', categoryId));
-          await batch.commit();
+          await deleteHobbyCategoryFromFirestore(db, uid, categoryId);
         } catch (err) {
           handleHobbiesFirestoreError(err);
         }

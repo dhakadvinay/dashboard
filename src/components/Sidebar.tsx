@@ -7,6 +7,7 @@ import {
   Compass,
   FolderGit2,
   Home,
+  ListChecks,
   Menu,
   Moon,
   Search,
@@ -24,6 +25,7 @@ export const WORKSPACE_NAV = [
   { to: '/calendar', label: 'Calendar', icon: Calendar, end: false },
   { to: '/coursework', label: 'Coursework & CG', icon: BookOpen, end: false },
   { to: '/webdev', label: 'Web development', icon: FolderGit2, end: false },
+  { to: '/plans', label: 'Plans', icon: ListChecks, end: false },
   { to: '/hobbies', label: 'Hobbies', icon: Compass, end: false },
   { to: '/dsa', label: 'DSA Tracker', icon: Code2, end: false },
 ] as const;
@@ -197,6 +199,7 @@ export function MobileNav() {
 
   const moreItems = [
     { to: '/webdev', label: 'Web development', icon: FolderGit2 },
+    { to: '/plans', label: 'Plans', icon: ListChecks },
     { to: '/hobbies', label: 'Hobbies', icon: Compass },
     { to: '/settings', label: 'Settings', icon: Settings },
   ];

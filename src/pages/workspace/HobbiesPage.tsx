@@ -26,6 +26,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { HOBBY_COLOR_PRESETS, useHobbiesStore } from '../../store/useHobbiesStore';
 import { useAppStore } from '../../features/dsa/store/useAppStore';
 import { sanitizeHttpUrl } from '../../lib/urlUtils';
+import { formatHobbyCategoryDeleteDescription } from '../../lib/cascadeDelete';
 import { SAMPLE_HOBBY_CATEGORIES } from '../../data/sampleWorkspace';
 import { HobbyCategory, HobbyItem, HobbyItemKind } from '../../types/workspace';
 
@@ -52,6 +53,7 @@ export function HobbiesPage() {
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState<HobbyCategory | null>(null);
   const [deletingCat, setDeletingCat] = useState<HobbyCategory | null>(null);
+  const [deletingCatBusy, setDeletingCatBusy] = useState(false);
   const [activeCat, setActiveCat] = useState<HobbyCategory | null>(null);
 
   // Category form state
@@ -855,15 +857,23 @@ export function HobbiesPage() {
       <ConfirmModal
         open={Boolean(deletingCat)}
         title={`Delete "${deletingCat?.name}"?`}
-        description="This deletes the hobby category and all notes, links, lists, and goals inside it."
+        description={formatHobbyCategoryDeleteDescription(
+          deletingCat ? (itemsByCategory[deletingCat.id]?.length ?? 0) : 0
+        )}
         confirmLabel="Delete category"
         danger
+        loading={deletingCatBusy}
         onConfirm={() => {
-          if (deletingCat) {
-            void deleteCategory(deletingCat.id);
-            setDeletingCat(null);
-            addToast('Hobby category deleted', 'info');
-          }
+          if (!deletingCat) return;
+          const target = deletingCat;
+          setDeletingCatBusy(true);
+          void deleteCategory(target.id)
+            .then(() => {
+              if (activeCat?.id === target.id) setActiveCat(null);
+              setDeletingCat(null);
+              addToast('Hobby category deleted', 'info');
+            })
+            .finally(() => setDeletingCatBusy(false));
         }}
         onCancel={() => setDeletingCat(null)}
       />

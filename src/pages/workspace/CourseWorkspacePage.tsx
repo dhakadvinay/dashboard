@@ -22,6 +22,7 @@ import { useCourseworkStore } from '../../store/useCourseworkStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { formatShortDate, toDateKey } from '../../features/dsa/lib/date';
 import { sanitizeHttpUrl } from '../../lib/urlUtils';
+import { formatCourseDeleteDescription } from '../../lib/cascadeDelete';
 import {
   AssignmentStatus,
   CourseAssignment,
@@ -196,6 +197,7 @@ export function CourseWorkspacePage() {
   // Modal & form states
   const [editCourseOpen, setEditCourseOpen] = useState(false);
   const [confirmDeleteCourseOpen, setConfirmDeleteCourseOpen] = useState(false);
+  const [deletingCourseBusy, setDeletingCourseBusy] = useState(false);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState<{
     kind: 'assignment' | 'resource' | 'topic' | 'grade';
     id: string;
@@ -1000,15 +1002,19 @@ export function CourseWorkspacePage() {
       <ConfirmModal
         open={confirmDeleteCourseOpen}
         title={`Delete "${course.name}"?`}
-        description="This permanently removes the course and all its assignments, notes, resources, revision topics, and grades."
+        description={formatCourseDeleteDescription(bundle)}
         confirmLabel="Delete course"
         danger
+        loading={deletingCourseBusy}
         onConfirm={() => {
-          void deleteCourse(course.id).then(() => {
-            setConfirmDeleteCourseOpen(false);
-            addToast(`Deleted "${course.name}"`, 'info');
-            navigate('/coursework');
-          });
+          setDeletingCourseBusy(true);
+          void deleteCourse(course.id)
+            .then(() => {
+              setConfirmDeleteCourseOpen(false);
+              addToast(`Deleted "${course.name}"`, 'info');
+              navigate('/coursework');
+            })
+            .finally(() => setDeletingCourseBusy(false));
         }}
         onCancel={() => setConfirmDeleteCourseOpen(false)}
       />

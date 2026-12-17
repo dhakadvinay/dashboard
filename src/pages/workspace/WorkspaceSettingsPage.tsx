@@ -24,6 +24,7 @@ import { useCourseworkStore } from '../../store/useCourseworkStore';
 import { useEventsStore } from '../../store/useEventsStore';
 import { useWebDevStore } from '../../store/useWebDevStore';
 import { useHobbiesStore } from '../../store/useHobbiesStore';
+import { usePlansStore } from '../../features/plans/store/usePlansStore';
 import { useGoogleCalendarStore } from '../../store/useGoogleCalendarStore';
 import { isGoogleCalendarConfigured } from '../../lib/googleCalendar';
 import {
@@ -80,6 +81,11 @@ export function WorkspaceSettingsPage() {
   const hobbyItemsByCategory = useHobbiesStore((s) => s.itemsByCategory);
   const importHobbiesData = useHobbiesStore((s) => s.importHobbiesData);
   const deleteAllHobbiesData = useHobbiesStore((s) => s.deleteAllHobbiesData);
+
+  const plans = usePlansStore((s) => s.plans);
+  const planBundles = usePlansStore((s) => s.planBundles);
+  const importPlansData = usePlansStore((s) => s.importPlansData);
+  const deleteAllPlansData = usePlansStore((s) => s.deleteAllPlansData);
 
   const gcalStatus = useGoogleCalendarStore((s) => s.status);
   const gcalConnect = useGoogleCalendarStore((s) => s.connect);
@@ -223,6 +229,8 @@ export function WorkspaceSettingsPage() {
           categories: hobbyCategories,
           itemsByCategory: hobbyItemsByCategory,
         },
+        plans,
+        planBundles,
       },
     });
     downloadTextFile(
@@ -239,6 +247,8 @@ export function WorkspaceSettingsPage() {
       priorities,
       courses,
       webdevProjects,
+      plans,
+      planBundles,
       problems: allProblems,
       progress: dsaProgress,
     });
@@ -288,6 +298,12 @@ export function WorkspaceSettingsPage() {
         if (pendingImport.workspaceData.hobbies) {
           await importHobbiesData(pendingImport.workspaceData.hobbies);
         }
+        if (pendingImport.workspaceData.plans) {
+          await importPlansData(
+            pendingImport.workspaceData.plans,
+            pendingImport.workspaceData.planBundles ?? {}
+          );
+        }
       }
       setPendingImport(null);
       addToast('Workspace & DSA backup restored', 'success');
@@ -306,6 +322,7 @@ export function WorkspaceSettingsPage() {
         deleteAllEventsData(),
         deleteAllWebDevData(),
         deleteAllHobbiesData(),
+        deleteAllPlansData(),
         deleteAllDsaData(),
       ]);
       setConfirmDeleteOpen(false);
@@ -987,7 +1004,7 @@ export function WorkspaceSettingsPage() {
       <ConfirmModal
         open={confirmDeleteOpen}
         title="Delete all workspace & DSA data?"
-        description="This permanently removes your profile, priorities, DSA progress, timer sessions, custom problems, and settings from Firestore and local storage."
+        description="This permanently removes your profile, priorities, courses, events, web dev items, hobbies, plans, DSA progress, timer sessions, custom problems, and settings from Firestore and local storage."
         confirmLabel="Delete everything"
         danger
         loading={busyAction}

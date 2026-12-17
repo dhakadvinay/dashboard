@@ -213,6 +213,8 @@ export interface HobbyItem {
   updatedAt?: string;
 }
 
+import type { PlanBundle, PlanDoc } from '../features/plans/types';
+
 export interface WorkspaceExportV2 {
   version: 2;
   exportedAt: string;
@@ -238,5 +240,7 @@ export interface WorkspaceExportV2 {
       categories: HobbyCategory[];
       itemsByCategory: Record<string, HobbyItem[]>;
     };
+    plans?: PlanDoc[];
+    planBundles?: Record<string, PlanBundle>;
   };
 }
